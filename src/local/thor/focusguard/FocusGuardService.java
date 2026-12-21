@@ -85,6 +85,10 @@ public class FocusGuardService extends AccessibilityService {
         if (cs == null) return;
         String pkg = cs.toString();
         if (OVERLAYS.contains(pkg)) return;
+        // The invisible RetroArch launcher (Android Home) closes ~1.8 s after starting a game; its late
+        // window event must not count as "a non-game is in front" (one test run lost the cover that way).
+        CharSequence cls = event.getClassName();
+        if (cls != null && cls.toString().endsWith("RetroArchLaunch")) return;
         int display = event.getDisplayId();
         if (display == Display.DEFAULT_DISPLAY) {
             if (!pkg.equals(topPkg)) {
