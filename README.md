@@ -1,0 +1,42 @@
+# Thor Focus Guard
+
+An Android accessibility service for the **AYN Thor** dual-screen handheld that keeps the controller on the top screen while you play.
+
+## The problem
+
+On Android, the controller follows whichever screen you touched last. On the Thor, brushing the bottom screen mid-game moves the controller there, and your character stops responding until you touch the top screen again.
+
+## What it does
+
+- While a game or emulator is in front on the top screen, it lays an invisible layer over the bottom screen. Touches there no longer steal the controller.
+- Touching the bottom screen shows a short hint: *"Controller locked to the top screen while you play. Hold here for 2 seconds to use this screen."*
+- Holding the bottom screen for 2 seconds lifts the layer until you start a different game.
+- Emulators whose games use the bottom screen (Azahar for 3DS, melonDS for DS, Cemu for Wii U) are never covered.
+- Front ends and launchers (ES-DE, ES-DE Companion, Pegasus, Cocoon and others) are not treated as games.
+
+A game is anything Android marks as a game (`CATEGORY_GAME` or `FLAG_IS_GAME`), plus a list of emulators and ports that don't mark themselves. The lists are at the top of [`FocusGuardService.java`](src/local/thor/focusguard/FocusGuardService.java).
+
+### How it works
+
+Android only moves key focus to a touched window if that window can take focus. The layer is a `TYPE_ACCESSIBILITY_OVERLAY` window with `FLAG_NOT_FOCUSABLE`, created through a window context for the bottom display. It swallows the touch without taking focus. No root and no special settings are needed.
+
+### Why not AYN's own Focus Mode
+
+The Thor's own "Focus Mode" setting (`screen_focus_lock`) can lock focus too. Switching it automatically around a game launch left RetroArch ignoring the controller, so this service never touches that setting.
+
+## Install
+
+1. Download `FocusGuard.apk` from [Releases](../../releases) and install it, or run `adb install FocusGuard.apk`.
+2. Open Settings > Accessibility > Thor Focus Guard and turn it on.
+
+To stop it, turn it off in the same place.
+
+## Build
+
+`build.sh` builds and signs the APK without Gradle, using only the Android SDK command-line tools (aapt2, javac, d8, zipalign, apksigner). It expects a portable JDK 17 and SDK under `C:\game\tools\android-build`; change the `T=` line to point at yours. A signing key is created on the first build and is never committed.
+
+Target SDK 33, minimum SDK 26.
+
+## Licence
+
+MIT

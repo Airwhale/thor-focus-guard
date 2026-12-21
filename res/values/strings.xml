@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="description">While a game or emulator is open on the top screen, covers the bottom screen with an invisible layer so a stray touch there cannot move the controller off the game. Hold the bottom screen for 2 seconds to use it anyway. DS, 3DS and Wii U emulators are left alone. Made for this Thor; turn it off here to stop it.</string>
+</resources>

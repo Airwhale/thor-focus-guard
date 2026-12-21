@@ -1,0 +1,7 @@
+# Build output
+out/
+*.apk
+*.idsig
+# Signing key: stays on the build PC, never in the repo
+*.keystore
+*.jks
