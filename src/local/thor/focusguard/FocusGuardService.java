@@ -76,6 +76,113 @@ public class FocusGuardService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         Log.i(TAG, "connected");
+        handler.postDelayed(sweepTick, SWEEP_INTERVAL_MS);
+        // Test hook: `adb shell am broadcast -a local.thor.focusguard.SWEEP` runs one sweep now.
+        android.content.IntentFilter f = new android.content.IntentFilter("local.thor.focusguard.SWEEP");
+        android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, android.content.Intent i) {
+                Log.i(TAG, "sweep requested");
+                startSweep();
+            }
+        };
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_EXPORTED);
+        else registerReceiver(r, f);
+    }
+
+    // ---- Bottom-screen burn-in sweep (added 2026-12-21 at Shaun's request) ----
+    // ES-DE Companion's dock and menu button never move, and the Thor's own pixel refresher only runs after
+    // the whole screen has been still, so a changing picture keeps postponing it. Every few minutes this
+    // runs a band of white noise down the bottom screen, unless a DS/3DS/Wii U game is using that screen.
+    private static final long SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+    private static final long SWEEP_DURATION_MS = 5000;
+    private View sweepView;
+    private WindowManager sweepWm;
+
+    private final Runnable sweepTick = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                if (shouldSweep()) startSweep();
+            } catch (Exception e) {
+                Log.e(TAG, "sweep failed", e);
+            }
+            handler.postDelayed(this, SWEEP_INTERVAL_MS);
+        }
+    };
+
+    private boolean shouldSweep() {
+        Display d = bottomDisplay();
+        if (d == null || d.getState() != Display.STATE_ON) return false;
+        if (topPkg != null && USES_BOTTOM_SCREEN.contains(topPkg)) return false;
+        if (bottomPkg != null && USES_BOTTOM_SCREEN.contains(bottomPkg)) return false;
+        return bottomPkg == null || !isGame(bottomPkg);
+    }
+
+    private void startSweep() {
+        if (sweepView != null) return;
+        Display d = bottomDisplay();
+        if (d == null) return;
+        Context ctx = createDisplayContext(d)
+                .createWindowContext(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
+        sweepWm = ctx.getSystemService(WindowManager.class);
+        final long start = android.os.SystemClock.uptimeMillis();
+        final java.util.Random rnd = new java.util.Random();
+        final android.graphics.Paint paint = new android.graphics.Paint();
+        paint.setFilterBitmap(false);
+        View v = new View(ctx) {
+            private android.graphics.Bitmap noise;
+            private int[] px;
+            private int frames;
+
+            @Override
+            protected void onDraw(android.graphics.Canvas c) {
+                long t = android.os.SystemClock.uptimeMillis() - start;
+                if (t >= SWEEP_DURATION_MS) {
+                    Log.i(TAG, "sweep drew " + frames + " frames on " + getWidth() + "x" + getHeight());
+                    handler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            stopSweep();
+                        }
+                    });
+                    return;
+                }
+                int w = getWidth(), h = getHeight(), band = Math.max(1, h / 6);
+                int bw = Math.max(1, w / 6), bh = Math.max(1, band / 6);
+                if (noise == null) {
+                    noise = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
+                    px = new int[bw * bh];
+                }
+                for (int i = 0; i < px.length; i++) {
+                    int g = rnd.nextInt(256);
+                    px[i] = 0xFF000000 | (g << 16) | (g << 8) | g;
+                }
+                noise.setPixels(px, 0, bw, 0, 0, bw, bh);
+                frames++;
+                int top = (int) ((h + band) * t / SWEEP_DURATION_MS) - band;
+                c.drawBitmap(noise, null, new android.graphics.Rect(0, top, w, top + band), paint);
+                postInvalidateOnAnimation();
+            }
+        };
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        sweepWm.addView(v, lp);
+        sweepView = v;
+        Log.i(TAG, "burn-in sweep on the bottom screen");
+    }
+
+    private void stopSweep() {
+        if (sweepView == null) return;
+        try {
+            sweepWm.removeView(sweepView);
+        } catch (Exception ignored) {
+        }
+        sweepView = null;
     }
 
     @Override
@@ -109,6 +216,8 @@ public class FocusGuardService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        handler.removeCallbacks(sweepTick);
+        stopSweep();
         hideShield();
         super.onDestroy();
     }
