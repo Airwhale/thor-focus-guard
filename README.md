@@ -14,6 +14,12 @@ On Android, the controller follows whichever screen you touched last. On the Tho
 - Emulators whose games use the bottom screen (Azahar for 3DS, melonDS for DS, Cemu for Wii U) are never covered.
 - Front ends and launchers (ES-DE, ES-DE Companion, Pegasus, Cocoon and others) are not treated as games.
 
+### Optional: bottom-screen burn-in sweep
+
+Off by default. Turn it on in Settings > Accessibility > Thor Focus Guard > Settings. Every 2, 5, 10 or 15 minutes (your choice) a band of white noise runs down the bottom screen for 5 seconds, so a dock or menu bar that never moves does not burn into the OLED. The Thor's own pixel refresher only runs after the whole screen has been still, so a moving picture keeps postponing it; the sweep does not wait for that. It is skipped while a DS, 3DS or Wii U game uses the bottom screen, and while the bottom screen is off. The band is drawn on a layer that ignores touches.
+
+From a PC: `adb shell am broadcast -a local.thor.focusguard.SET_SWEEP --ez enabled true --ei minutes 5` changes the setting, and `adb shell am broadcast -a local.thor.focusguard.SWEEP` runs one sweep now.
+
 A game is anything Android marks as a game (`CATEGORY_GAME` or `FLAG_IS_GAME`), plus a list of emulators and ports that don't mark themselves. The lists are at the top of [`FocusGuardService.java`](src/local/thor/focusguard/FocusGuardService.java).
 
 ### How it works
@@ -28,6 +34,7 @@ The Thor's own "Focus Mode" setting (`screen_focus_lock`) can lock focus too. Sw
 
 1. Download `FocusGuard.apk` from [Releases](../../releases) and install it, or run `adb install FocusGuard.apk`.
 2. Open Settings > Accessibility > Thor Focus Guard and turn it on.
+3. Optional: in the same place, open Settings to turn on the burn-in sweep.
 
 To stop it, turn it off in the same place.
 

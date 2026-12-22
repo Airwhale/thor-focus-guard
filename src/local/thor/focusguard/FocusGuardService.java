@@ -32,7 +32,7 @@ import java.util.Set;
  * never-focusable layer over the bottom screen, so a stray touch there cannot steal the controller.
  * Holding the bottom screen for 2 seconds lifts the layer until the next game. Emulators that use the
  * bottom screen themselves (DS, 3DS, Wii U) never get the layer. Turn the service off in
- * Settings > Accessibility to stop it.
+ * Settings > Accessibility to stop it. An optional burn-in sweep for the bottom screen is in its settings.
  *
  * (Driving AYN's own Focus Mode setting from here was tried first: switching it on around a game's
  * launch left RetroArch deaf to the controller, so this does not touch that setting.)
@@ -76,12 +76,23 @@ public class FocusGuardService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         Log.i(TAG, "connected");
-        handler.postDelayed(sweepTick, SWEEP_INTERVAL_MS);
-        // Test hook: `adb shell am broadcast -a local.thor.focusguard.SWEEP` runs one sweep now.
+        lastSweep = android.os.SystemClock.uptimeMillis();
+        handler.postDelayed(sweepTick, TICK_MS);
+        // adb hooks: `am broadcast -a local.thor.focusguard.SWEEP` runs one sweep now;
+        // `am broadcast -a local.thor.focusguard.SET_SWEEP --ez enabled true --ei minutes 5` changes the setting.
         android.content.IntentFilter f = new android.content.IntentFilter("local.thor.focusguard.SWEEP");
+        f.addAction("local.thor.focusguard.SET_SWEEP");
         android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
             @Override
             public void onReceive(Context c, android.content.Intent i) {
+                if ("local.thor.focusguard.SET_SWEEP".equals(i.getAction())) {
+                    android.content.SharedPreferences.Editor e = prefs().edit();
+                    if (i.hasExtra("enabled")) e.putBoolean(SettingsActivity.SWEEP_ENABLED, i.getBooleanExtra("enabled", false));
+                    if (i.hasExtra("minutes")) e.putInt(SettingsActivity.SWEEP_MINUTES, Math.max(1, i.getIntExtra("minutes", 5)));
+                    e.apply();
+                    Log.i(TAG, "sweep setting: enabled=" + sweepEnabled() + " every " + sweepIntervalMs() / 60000 + " min");
+                    return;
+                }
                 Log.i(TAG, "sweep requested");
                 startSweep();
             }
@@ -90,12 +101,26 @@ public class FocusGuardService extends AccessibilityService {
         else registerReceiver(r, f);
     }
 
-    // ---- Bottom-screen burn-in sweep (added 2026-12-21 at Shaun's request) ----
-    // ES-DE Companion's dock and menu button never move, and the Thor's own pixel refresher only runs after
-    // the whole screen has been still, so a changing picture keeps postponing it. Every few minutes this
-    // runs a band of white noise down the bottom screen, unless a DS/3DS/Wii U game is using that screen.
-    private static final long SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+    // ---- Optional bottom-screen burn-in sweep (off by default; see SettingsActivity) ----
+    // A dock or menu button that never moves (ES-DE Companion's, say) can burn in, and the Thor's own pixel
+    // refresher only runs after the whole screen has been still, so a changing picture keeps postponing it.
+    // When turned on, every few minutes this runs a band of white noise down the bottom screen, unless a
+    // DS/3DS/Wii U game is using that screen.
+    private static final long TICK_MS = 30 * 1000;
     private static final long SWEEP_DURATION_MS = 5000;
+    private long lastSweep;
+
+    private android.content.SharedPreferences prefs() {
+        return getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE);
+    }
+
+    private boolean sweepEnabled() {
+        return prefs().getBoolean(SettingsActivity.SWEEP_ENABLED, false);
+    }
+
+    private long sweepIntervalMs() {
+        return prefs().getInt(SettingsActivity.SWEEP_MINUTES, SettingsActivity.DEFAULT_MINUTES) * 60L * 1000L;
+    }
     private View sweepView;
     private WindowManager sweepWm;
 
@@ -103,11 +128,17 @@ public class FocusGuardService extends AccessibilityService {
         @Override
         public void run() {
             try {
-                if (shouldSweep()) startSweep();
+                long now = android.os.SystemClock.uptimeMillis();
+                if (!sweepEnabled()) {
+                    lastSweep = now;
+                } else if (now - lastSweep >= sweepIntervalMs()) {
+                    lastSweep = now;
+                    if (shouldSweep()) startSweep();
+                }
             } catch (Exception e) {
                 Log.e(TAG, "sweep failed", e);
             }
-            handler.postDelayed(this, SWEEP_INTERVAL_MS);
+            handler.postDelayed(this, TICK_MS);
         }
     };
 
