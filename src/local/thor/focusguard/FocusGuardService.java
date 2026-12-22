@@ -61,6 +61,13 @@ public class FocusGuardService extends AccessibilityService {
             "jr.brian.home", "com.esde.companion", "com.odin.odinlauncher", "com.android.launcher3",
             "local.thor.androidhome", "com.emulnk", "com.producdevity.emureadylite"));
 
+    /** Video and music apps: shown on one screen while a game is played on the other. */
+    private static final Set<String> VIDEO_APPS = new HashSet<>(Arrays.asList(
+            "com.google.android.youtube", "com.google.android.youtube.tv", "com.netflix.mediaclient",
+            "com.amazon.avod.thirdpartyclient", "com.disney.disneyplus", "com.hulu.plus", "com.wbd.stream",
+            "com.hbo.hbonow", "com.plexapp.android", "tv.twitch.android.app", "org.videolan.vlc",
+            "com.crunchyroll.crunchyroid", "com.apple.atve.androidtv.appletv", "com.spotify.music", "com.android.chrome"));
+
     /** Things that pop up over an app without replacing it. */
     private static final Set<String> OVERLAYS = new HashSet<>(Arrays.asList(
             "com.android.systemui", "com.odin.gameassistant", "com.odin.dualscreen.assistant",
@@ -72,6 +79,7 @@ public class FocusGuardService extends AccessibilityService {
     private String unlockedFor; // game the shield was lifted for by a long hold
     private View shield;
     private WindowManager shieldWm;
+    private int shieldDisplay = -1;
 
     @Override
     protected void onServiceConnected() {
@@ -147,7 +155,7 @@ public class FocusGuardService extends AccessibilityService {
         if (d == null || d.getState() != Display.STATE_ON) return false;
         if (topPkg != null && USES_BOTTOM_SCREEN.contains(topPkg)) return false;
         if (bottomPkg != null && USES_BOTTOM_SCREEN.contains(bottomPkg)) return false;
-        return bottomPkg == null || !isGame(bottomPkg);
+        return bottomPkg == null || !(isGame(bottomPkg) || VIDEO_APPS.contains(bottomPkg)); // a video moves by itself
     }
 
     private void startSweep() {
@@ -232,9 +240,10 @@ public class FocusGuardService extends AccessibilityService {
             if (!pkg.equals(topPkg)) {
                 topPkg = pkg;
                 Log.i(TAG, "top screen: " + pkg);
-                if (!pkg.equals(unlockedFor)) unlockedFor = null;
+                if (!pkg.equals(unlockedFor) && !(bottomPkg != null && bottomPkg.equals(unlockedFor))) unlockedFor = null;
             }
         } else if (!pkg.equals(bottomPkg)) {
+            if (bottomPkg != null && bottomPkg.equals(unlockedFor)) unlockedFor = null;
             bottomPkg = pkg;
             Log.i(TAG, "bottom screen: " + pkg);
         }
@@ -254,11 +263,21 @@ public class FocusGuardService extends AccessibilityService {
     }
 
     private void refresh() {
-        boolean want = topPkg != null && isGame(topPkg)
-                && !USES_BOTTOM_SCREEN.contains(topPkg)
-                && (bottomPkg == null || !isGame(bottomPkg))
-                && !topPkg.equals(unlockedFor);
-        if (want) showShield(); else hideShield();
+        boolean topGame = topPkg != null && isGame(topPkg);
+        boolean bottomGame = bottomPkg != null && isGame(bottomPkg);
+        int target = -1;
+        if (topGame && !bottomGame && !USES_BOTTOM_SCREEN.contains(topPkg) && !topPkg.equals(unlockedFor)) {
+            Display d = bottomDisplay();
+            if (d != null) target = d.getDisplayId();
+        } else if (bottomGame && topPkg != null && VIDEO_APPS.contains(topPkg) && !bottomPkg.equals(unlockedFor)) {
+            target = Display.DEFAULT_DISPLAY; // game below, video above: protect the video screen instead
+        }
+        if (target != shieldDisplay) hideShield();
+        if (target != -1) showShield(target);
+    }
+
+    private String shieldedGame() {
+        return shieldDisplay == Display.DEFAULT_DISPLAY ? bottomPkg : topPkg;
     }
 
     private Display bottomDisplay() {
@@ -269,9 +288,10 @@ public class FocusGuardService extends AccessibilityService {
         return null;
     }
 
-    private void showShield() {
+    private void showShield(int displayId) {
         if (shield != null) return;
-        Display d = bottomDisplay();
+        final boolean top = displayId == Display.DEFAULT_DISPLAY;
+        Display d = ((DisplayManager) getSystemService(Context.DISPLAY_SERVICE)).getDisplay(displayId);
         if (d == null) return;
         try {
             Context ctx = createDisplayContext(d)
@@ -279,7 +299,8 @@ public class FocusGuardService extends AccessibilityService {
             shieldWm = ctx.getSystemService(WindowManager.class);
             FrameLayout root = new FrameLayout(ctx);
             final TextView hint = new TextView(ctx);
-            hint.setText("Controller locked to the top screen while you play.\nHold here for 2 seconds to use this screen.");
+            hint.setText("Controller locked to the " + (top ? "bottom" : "top")
+                    + " screen while you play.\nHold here for 2 seconds to use this screen.");
             hint.setTextColor(Color.WHITE);
             hint.setTextSize(16);
             hint.setGravity(Gravity.CENTER);
@@ -291,8 +312,8 @@ public class FocusGuardService extends AccessibilityService {
             final Runnable unlock = new Runnable() {
                 @Override
                 public void run() {
-                    Log.i(TAG, "bottom screen unlocked by a long hold for " + topPkg);
-                    unlockedFor = topPkg;
+                    unlockedFor = shieldedGame();
+                    Log.i(TAG, "screen unlocked by a long hold for " + unlockedFor);
                     hideShield();
                 }
             };
@@ -330,7 +351,8 @@ public class FocusGuardService extends AccessibilityService {
                     PixelFormat.TRANSLUCENT);
             shieldWm.addView(root, lp);
             shield = root;
-            Log.i(TAG, "bottom screen covered while " + topPkg + " plays");
+            shieldDisplay = displayId;
+            Log.i(TAG, (top ? "top" : "bottom") + " screen covered while " + shieldedGame() + " plays");
         } catch (Exception e) {
             Log.e(TAG, "could not cover the bottom screen", e);
         }
@@ -343,7 +365,8 @@ public class FocusGuardService extends AccessibilityService {
         } catch (Exception ignored) {
         }
         shield = null;
-        Log.i(TAG, "bottom screen uncovered");
+        shieldDisplay = -1;
+        Log.i(TAG, "screen uncovered");
     }
 
     private boolean isGame(String pkg) {

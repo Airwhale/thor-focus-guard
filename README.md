@@ -14,9 +14,13 @@ On Android, the controller follows whichever screen you touched last. On the Tho
 - Emulators whose games use the bottom screen (Azahar for 3DS, melonDS for DS, Cemu for Wii U) are never covered.
 - Front ends and launchers (ES-DE, ES-DE Companion, Pegasus, Cocoon and others) are not treated as games.
 
+### A game on the bottom screen, a video on the top
+
+Since 3.4 it works the other way round too: while a game runs on the bottom screen and a video app (YouTube, Netflix, Chrome and others) is on the top one, the layer covers the top screen, so a stray touch does not pause the video or take the controller. Hold that screen for 2 seconds to use it. The [Watch and Play](https://github.com/Airwhale/thor-watch-and-play) app sets up either arrangement.
+
 ### Optional: bottom-screen burn-in sweep
 
-Off by default. Turn it on in Settings > Accessibility > Thor Focus Guard > Settings. Every 2, 5, 10 or 15 minutes (your choice) a band of white noise runs down the bottom screen for 5 seconds, so a dock or menu bar that never moves does not burn into the OLED. The Thor's own pixel refresher only runs after the whole screen has been still, so a moving picture keeps postponing it; the sweep does not wait for that. It is skipped while a DS, 3DS or Wii U game uses the bottom screen, and while the bottom screen is off. The band is drawn on a layer that ignores touches.
+Off by default. Turn it on in Settings > Accessibility > Thor Focus Guard > Settings. Every 2, 5, 10 or 15 minutes (your choice) a band of white noise runs down the bottom screen for 5 seconds, so a dock or menu bar that never moves does not burn into the OLED. The Thor's own pixel refresher only runs after the whole screen has been still, so a moving picture keeps postponing it; the sweep does not wait for that. It is skipped while a DS, 3DS or Wii U game uses the bottom screen, while a video app is on it, and while the bottom screen is off. The band is drawn on a layer that ignores touches.
 
 From a PC: `adb shell am broadcast -a local.thor.focusguard.SET_SWEEP --ez enabled true --ei minutes 5` changes the setting, and `adb shell am broadcast -a local.thor.focusguard.SWEEP` runs one sweep now.
 
