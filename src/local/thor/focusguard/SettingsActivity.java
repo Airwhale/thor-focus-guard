@@ -42,9 +42,8 @@ public class SettingsActivity extends Activity {
         col.addView(sweep);
 
         TextView about = new TextView(this);
-        about.setText("Optional. Every few minutes a band of white noise runs down the bottom screen, so a dock or "
-                + "menu bar that never moves does not burn into the OLED. It is skipped while a DS, 3DS or Wii U game "
-                + "uses the bottom screen, and while the bottom screen is off. Off by default.");
+        about.setText("Runs a 5-second band of white noise down the bottom screen to prevent burn-in. "
+                + "Skipped while a game or video is on that screen.");
         col.addView(about);
 
         TextView every = new TextView(this);

@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="description">While a game or emulator is open on the top screen, covers the bottom screen with an invisible layer so a stray touch there cannot move the controller off the game. Hold the bottom screen for 2 seconds to use it anyway. DS, 3DS and Wii U emulators are left alone. Settings has an optional burn-in sweep for the bottom screen (off by default). Turn the service off here to stop it.</string>
+    <string name="description">Stops touches on the bottom screen from taking the controller away from your game. Hold the bottom screen for 2 seconds to use it. Not active in DS, 3DS and Wii U emulators.</string>
 </resources>
