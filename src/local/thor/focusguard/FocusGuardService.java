@@ -28,8 +28,9 @@ import java.util.Set;
  *
  * Android moves the controller to whichever screen was last touched, but only when the touched
  * window can take keyboard focus. While a game or emulator is in front on the top screen (and the
- * bottom screen shows ES-DE Companion, a launcher or another non-game), this lays an invisible,
+ * bottom screen shows ES-DE Companion, a launcher or a video), this lays an invisible,
  * never-focusable layer over the bottom screen, so a stray touch there cannot steal the controller.
+ * Any other app on the bottom screen was opened there to be used (a translator, a map), so it is left alone.
  * Holding the bottom screen for 2 seconds lifts the layer until the next game. Emulators that use the
  * bottom screen themselves (DS, 3DS, Wii U) never get the layer. Turn the service off in
  * Settings > Accessibility to stop it. An optional burn-in sweep for the bottom screen is in its settings.
@@ -71,12 +72,14 @@ public class FocusGuardService extends AccessibilityService {
     /** Things that pop up over an app without replacing it. */
     private static final Set<String> OVERLAYS = new HashSet<>(Arrays.asList(
             "com.android.systemui", "com.odin.gameassistant", "com.odin.dualscreen.assistant",
-            "android", "local.thor.focusguard"));
+            "android", "local.thor.focusguard", "com.google.android.inputmethod.latin"));
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private String topPkg;
-    private String bottomPkg;
-    private String unlockedFor; // game the shield was lifted for by a long hold
+    // Static: Android can stop and restart this service in the middle of a game while the process lives on.
+    private static String topPkg;
+    private static String bottomPkg;
+    private static String unlockedFor; // game the shield was lifted for by a long hold
+    private android.content.BroadcastReceiver receiver;
     private View shield;
     private WindowManager shieldWm;
     private int shieldDisplay = -1;
@@ -85,7 +88,10 @@ public class FocusGuardService extends AccessibilityService {
     protected void onServiceConnected() {
         Log.i(TAG, "connected");
         lastSweep = android.os.SystemClock.uptimeMillis();
+        handler.removeCallbacks(sweepTick);
         handler.postDelayed(sweepTick, TICK_MS);
+        refresh();
+        if (receiver != null) return;
         // adb hooks: `am broadcast -a local.thor.focusguard.SWEEP` runs one sweep now;
         // `am broadcast -a local.thor.focusguard.SET_SWEEP --ez enabled true --ei minutes 5` changes the setting.
         android.content.IntentFilter f = new android.content.IntentFilter("local.thor.focusguard.SWEEP");
@@ -105,6 +111,7 @@ public class FocusGuardService extends AccessibilityService {
                 startSweep();
             }
         };
+        receiver = r;
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_EXPORTED);
         else registerReceiver(r, f);
     }
@@ -257,6 +264,10 @@ public class FocusGuardService extends AccessibilityService {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(sweepTick);
+        if (receiver != null) {
+            unregisterReceiver(receiver);
+            receiver = null;
+        }
         stopSweep();
         hideShield();
         super.onDestroy();
@@ -266,7 +277,7 @@ public class FocusGuardService extends AccessibilityService {
         boolean topGame = topPkg != null && isGame(topPkg);
         boolean bottomGame = bottomPkg != null && isGame(bottomPkg);
         int target = -1;
-        if (topGame && !bottomGame && !USES_BOTTOM_SCREEN.contains(topPkg) && !topPkg.equals(unlockedFor)) {
+        if (topGame && !bottomGame && !bottomToolOpen() && !USES_BOTTOM_SCREEN.contains(topPkg) && !topPkg.equals(unlockedFor)) {
             Display d = bottomDisplay();
             if (d != null) target = d.getDisplayId();
         } else if (bottomGame && topPkg != null && VIDEO_APPS.contains(topPkg) && !bottomPkg.equals(unlockedFor)) {
@@ -274,6 +285,12 @@ public class FocusGuardService extends AccessibilityService {
         }
         if (target != shieldDisplay) hideShield();
         if (target != -1) showShield(target);
+    }
+
+    /** An app other than a menu, launcher or video is on the bottom screen: someone wants to touch it. */
+    private boolean bottomToolOpen() {
+        return bottomPkg != null && !NOT_GAMES.contains(bottomPkg) && !VIDEO_APPS.contains(bottomPkg)
+                && !bottomPkg.startsWith("xyz.blacksheep.mjolnir");
     }
 
     private String shieldedGame() {

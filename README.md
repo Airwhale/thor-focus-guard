@@ -8,9 +8,10 @@ On Android, the controller follows whichever screen you touched last. On the Tho
 
 ## What it does
 
-- While a game or emulator is in front on the top screen, it lays an invisible layer over the bottom screen. Touches there no longer steal the controller.
+- While a game or emulator is in front on the top screen and the bottom screen shows a menu, a launcher or a video, it lays an invisible layer over the bottom screen. Touches there no longer steal the controller.
 - Touching the bottom screen shows a short hint: *"Controller locked to the top screen while you play. Hold here for 2 seconds to use this screen."*
 - Holding the bottom screen for 2 seconds lifts the layer until you start a different game.
+- Any other app on the bottom screen (a map, a translator, a dual-screen port) is left alone, so you can use it while you play.
 - Emulators whose games use the bottom screen (Azahar for 3DS, melonDS for DS, Cemu for Wii U) are never covered.
 - Front ends and launchers (ES-DE, ES-DE Companion, Pegasus, Cocoon and others) are not treated as games.
 
