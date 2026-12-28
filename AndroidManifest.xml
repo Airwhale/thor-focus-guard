@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.thor.focusguard">
+    <queries>
+        <package android:name="local.thor.screenvolume" />
+    </queries>
     <application android:label="Thor Focus Guard" android:allowBackup="false">
         <service android:name=".FocusGuardService" android:exported="true"
             android:label="Thor Focus Guard"

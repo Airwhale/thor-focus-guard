@@ -17,6 +17,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.Arrays;
@@ -31,6 +32,7 @@ import java.util.Set;
  * bottom screen shows ES-DE Companion, a launcher or a video), this lays an invisible,
  * never-focusable layer over the bottom screen, so a stray touch there cannot steal the controller.
  * Any other app on the bottom screen was opened there to be used (a translator, a map), so it is left alone.
+ * Touching a covered video shows volume sliders for the game and the video (with Thor Screen Volume installed).
  * Holding the bottom screen for 2 seconds lifts the layer until the next game. Emulators that use the
  * bottom screen themselves (DS, 3DS, Wii U) never get the layer. Turn the service off in
  * Settings > Accessibility to stop it. An optional burn-in sweep for the bottom screen is in its settings.
@@ -41,6 +43,7 @@ import java.util.Set;
 public class FocusGuardService extends AccessibilityService {
     private static final String TAG = "ThorFocusGuard";
     private static final long HOLD_TO_UNLOCK_MS = 2000;
+    private static final long SLIDERS_SHOWN_MS = 5000;
 
     /** Emulators and ports that do not mark themselves as games. */
     private static final Set<String> GAME_PACKAGES = new HashSet<>(Arrays.asList(
@@ -65,7 +68,7 @@ public class FocusGuardService extends AccessibilityService {
     /** Video and music apps: shown on one screen while a game is played on the other. */
     private static final Set<String> VIDEO_APPS = new HashSet<>(Arrays.asList(
             "com.google.android.youtube", "com.google.android.youtube.tv", "com.netflix.mediaclient",
-            "com.amazon.avod.thirdpartyclient", "com.disney.disneyplus", "com.hulu.plus", "com.wbd.stream",
+            "com.amazon.avod.thirdpartyclient", "com.disney.disneyplus", "com.cbs.app", "com.hulu.plus", "com.wbd.stream",
             "com.hbo.hbonow", "com.plexapp.android", "tv.twitch.android.app", "org.videolan.vlc",
             "com.crunchyroll.crunchyroid", "com.apple.atve.androidtv.appletv", "com.spotify.music", "com.android.chrome"));
 
@@ -321,10 +324,17 @@ public class FocusGuardService extends AccessibilityService {
             hint.setTextColor(Color.WHITE);
             hint.setTextSize(16);
             hint.setGravity(Gravity.CENTER);
-            hint.setBackgroundColor(0xAA000000);
-            hint.setPadding(40, 30, 40, 30);
-            hint.setVisibility(View.GONE);
-            root.addView(hint, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+            hint.setPadding(0, 0, 0, 10);
+            final LinearLayout panel = new LinearLayout(ctx);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setBackgroundColor(0xCC000000);
+            panel.setPadding(40, 30, 40, 30);
+            panel.setVisibility(View.GONE);
+            // A fixed width: with a flexible one the text was measured before it wrapped, and its last line was cut off.
+            LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(
+                    (int) (430 * ctx.getResources().getDisplayMetrics().density), LinearLayout.LayoutParams.WRAP_CONTENT);
+            panel.addView(hint, wide);
+            root.addView(panel, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
                     FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
             final Runnable unlock = new Runnable() {
                 @Override
@@ -334,25 +344,44 @@ public class FocusGuardService extends AccessibilityService {
                     hideShield();
                 }
             };
-            final Runnable hideHint = new Runnable() {
+            final Runnable hidePanel = new Runnable() {
                 @Override
                 public void run() {
-                    hint.setVisibility(View.GONE);
+                    panel.setVisibility(View.GONE);
                 }
             };
+            final Runnable keepPanel = new Runnable() {
+                @Override
+                public void run() {
+                    handler.removeCallbacks(hidePanel);
+                    handler.postDelayed(hidePanel, SLIDERS_SHOWN_MS);
+                }
+            };
+            final VolumeSlider game = new VolumeSlider(ctx, "Game", top, keepPanel);
+            final VolumeSlider video = new VolumeSlider(ctx, "Video", !top, keepPanel);
+            panel.addView(game, wide);
+            panel.addView(video, wide);
             root.setOnTouchListener(new View.OnTouchListener() {
                 @Override
                 public boolean onTouch(View v, MotionEvent e) {
                     switch (e.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
-                            hint.setVisibility(View.VISIBLE);
-                            handler.removeCallbacks(hideHint);
+                            // Asked at each touch: a video app can be opened while the layer stays up.
+                            String under = top ? topPkg : bottomPkg;
+                            boolean volumes = under != null && VIDEO_APPS.contains(under)
+                                    && VolumeSlider.available(FocusGuardService.this);
+                            for (VolumeSlider s : new VolumeSlider[]{game, video}) {
+                                s.setVisibility(volumes ? View.VISIBLE : View.GONE);
+                                s.refresh();
+                            }
+                            panel.setVisibility(View.VISIBLE);
+                            handler.removeCallbacks(hidePanel);
                             handler.postDelayed(unlock, HOLD_TO_UNLOCK_MS);
                             break;
                         case MotionEvent.ACTION_UP:
                         case MotionEvent.ACTION_CANCEL:
                             handler.removeCallbacks(unlock);
-                            handler.postDelayed(hideHint, 2500);
+                            handler.postDelayed(hidePanel, game.getVisibility() == View.VISIBLE ? SLIDERS_SHOWN_MS : 2500);
                             break;
                         default:
                             break;

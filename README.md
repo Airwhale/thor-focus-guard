@@ -19,6 +19,10 @@ On Android, the controller follows whichever screen you touched last. On the Tho
 
 Since 3.4 it works the other way round too: while a game runs on the bottom screen and a video app (YouTube, Netflix, Chrome and others) is on the top one, the layer covers the top screen, so a stray touch does not pause the video or take the controller. Hold that screen for 2 seconds to use it.
 
+### Optional: volume for the game and the video
+
+Touching a video while you play shows two sliders, **Game** and **Video**, for 5 seconds. The game keeps the controller. This needs the helper app Thor Screen Volume, which comes with [Thor Watch and Play](https://github.com/Airwhale/thor-watch-and-play): install `ScreenVolume.apk` from [its releases](https://github.com/Airwhale/thor-watch-and-play/releases/latest) and follow [its one setup step](https://github.com/Airwhale/thor-watch-and-play/blob/main/screenvolume/README.md). Without it only the hint is shown.
+
 ### Optional: bottom-screen burn-in sweep
 
 Runs a 5-second band of white noise down the bottom screen every 2, 5, 10 or 15 minutes to prevent burn-in. Skipped while a game or video is on that screen.
